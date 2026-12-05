@@ -8,6 +8,7 @@ web page that sends your microphone to this process and plays the reply.
 
 from loguru import logger
 from pipecat.frames.frames import LLMRunFrame
+from pipecat.observers.user_bot_latency_observer import UserBotLatencyObserver
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.runner.types import RunnerArguments
 from pipecat.runner.utils import create_transport
@@ -29,9 +30,20 @@ async def bot(runner_args: RunnerArguments):
     transport = await create_transport(runner_args, TRANSPORTS)
     voice = build_pipeline(transport, settings)
 
-    worker = PipelineWorker(voice.pipeline, params=PipelineParams())
+    # A stopwatch beside the pipeline: from the caller going quiet to the agent's
+    # first audio, split by stage. enable_metrics makes each service report its share.
+    latency = UserBotLatencyObserver()
+    worker = PipelineWorker(
+        voice.pipeline,
+        params=PipelineParams(enable_metrics=True),
+        observers=[latency],
+    )
     runner = WorkerRunner(handle_sigint=runner_args.handle_sigint)
     await runner.add_workers(worker)
+
+    @latency.event_handler("on_latency_breakdown")
+    async def print_latency(observer, breakdown):
+        logger.info("Turn latency:\n" + "\n".join(breakdown.turn_contribution_lines()))
 
     @worker.rtvi.event_handler("on_client_ready")
     async def greet(rtvi):
