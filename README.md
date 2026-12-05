@@ -17,16 +17,16 @@ your voice → speech-to-text → turn-taking → LLM → text-to-speech → its
 | Speech-to-text | audio to words, while you speak | Deepgram |
 | Turn detection | decides you have finished your thought | Smart Turn, runs locally |
 | LLM | writes the reply | DeepSeek |
-| Text-to-speech | reply to audio, sentence by sentence | Cartesia |
+| Text-to-speech | reply to audio, sentence by sentence | Deepgram |
 
 The whole pipeline is one list in [pipeline.py](pipeline.py). Read it top to bottom.
 
 ## Run it
 
-Needs [uv](https://docs.astral.sh/uv/) and API keys for Deepgram, DeepSeek and Cartesia.
+Needs [uv](https://docs.astral.sh/uv/) and API keys for Deepgram and DeepSeek.
 
 ```
-cp .env.example .env     # then fill in the three keys
+cp .env.example .env     # then fill in the two keys
 uv sync
 uv run main.py
 ```
