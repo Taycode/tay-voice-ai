@@ -16,6 +16,7 @@ from pipecat.runner.utils import create_transport
 from pipecat.transports.base_transport import TransportParams
 from pipecat.workers.runner import WorkerRunner
 
+from call_latency import CallLatencySummary
 from config import load_settings
 from pipeline import build_pipeline
 
@@ -34,10 +35,11 @@ async def bot(runner_args: RunnerArguments):
     # A stopwatch beside the pipeline: from the caller going quiet to the agent's
     # first audio, split by stage. enable_metrics makes each service report its share.
     latency = UserBotLatencyObserver()
+    summary = CallLatencySummary()  # the same numbers, summed up when the call ends
     worker = PipelineWorker(
         voice.pipeline,
         params=PipelineParams(enable_metrics=True),
-        observers=[latency, TranscriptionLogObserver()],  # also log what the caller said
+        observers=[latency, summary, TranscriptionLogObserver()],  # also log what the caller said
     )
     runner = WorkerRunner(handle_sigint=runner_args.handle_sigint)
     await runner.add_workers(worker)
@@ -45,6 +47,7 @@ async def bot(runner_args: RunnerArguments):
     @latency.event_handler("on_latency_breakdown")
     async def print_latency(observer, breakdown):
         logger.info("Turn latency:\n" + "\n".join(breakdown.turn_contribution_lines()))
+        summary.add_turn(breakdown)
 
     @worker.rtvi.event_handler("on_client_ready")
     async def greet(rtvi):
@@ -55,6 +58,7 @@ async def bot(runner_args: RunnerArguments):
     @transport.event_handler("on_client_disconnected")
     async def hang_up(transport, client):
         logger.info("Caller left, ending the conversation")
+        summary.log()
         await runner.cancel()
 
     await runner.run()

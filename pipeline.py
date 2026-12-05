@@ -18,7 +18,7 @@ from pipecat.services.deepgram.flux.stt import DeepgramFluxSTTService
 from pipecat.services.deepgram.tts import DeepgramTTSService
 from pipecat.services.deepseek.llm import DeepSeekLLMService
 from pipecat.transports.base_transport import BaseTransport
-from pipecat.turns.user_stop import ExternalUserTurnStopStrategy
+from pipecat.turns.user_stop import EagerUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from config import Settings
@@ -35,9 +35,12 @@ def build_pipeline(transport: BaseTransport, settings: Settings) -> VoicePipelin
     # Speech-to-text AND turn detection: Deepgram Flux streams words back while the caller
     # speaks, and also decides when their turn starts and ends. The end-of-turn message
     # carries the final words, so no transcript can arrive after the turn is over.
+    # Flux also sends an early "probably done" (Pipecat's default confidence, 0.5) before
+    # it is sure (end_of_turn_confidence). The LLM starts on that early signal; see below.
     stt = DeepgramFluxSTTService(
         api_key=settings.deepgram_api_key,
         settings=DeepgramFluxSTTService.Settings(eot_threshold=settings.end_of_turn_confidence),
+        enable_eager_end_of_turn=True,
     )
 
     # LLM: writes the reply, streamed word by word.
@@ -55,7 +58,9 @@ def build_pipeline(transport: BaseTransport, settings: Settings) -> VoicePipelin
     # Turn-taking. Flux (above) decides; these two rules just act on what it says:
     #   start: Flux heard the caller begin a turn  -> open it (and interrupt the agent),
     #          unless the agent is talking and the caller only said "mhm" or "yeah"
-    #   stop:  Flux heard the caller finish        -> hand their words to the LLM
+    #   stop:  Flux thinks the caller has probably finished -> the LLM starts replying,
+    #          but the reply is held until Flux is sure. If the caller keeps talking, or
+    #          their final words differ, the held reply is thrown away and never heard.
     # Silero voice detection decides nothing here. It only marks the moment the caller
     # went quiet, which the latency stopwatch in main.py measures from.
     context = LLMContext()
@@ -65,7 +70,7 @@ def build_pipeline(transport: BaseTransport, settings: Settings) -> VoicePipelin
             vad_analyzer=SileroVADAnalyzer(),
             user_turn_strategies=UserTurnStrategies(
                 start=[IgnoreBackchannelsTurnStart()],
-                stop=[ExternalUserTurnStopStrategy()],
+                stop=[EagerUserTurnStopStrategy()],
             ),
         ),
     )
