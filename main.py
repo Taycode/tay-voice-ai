@@ -1,0 +1,53 @@
+"""Run the agent locally and talk to it in the browser.
+
+    uv run main.py
+
+Then open the address it prints. Pipecat's development runner serves a small
+web page that sends your microphone to this process and plays the reply.
+"""
+
+from loguru import logger
+from pipecat.frames.frames import LLMRunFrame
+from pipecat.pipeline.worker import PipelineParams, PipelineWorker
+from pipecat.runner.types import RunnerArguments
+from pipecat.runner.utils import create_transport
+from pipecat.transports.base_transport import TransportParams
+from pipecat.workers.runner import WorkerRunner
+
+from config import load_settings
+from pipeline import build_pipeline
+
+# How each kind of connection carries audio. The browser page is the only one for now.
+TRANSPORTS = {
+    "webrtc": lambda: TransportParams(audio_in_enabled=True, audio_out_enabled=True),
+}
+
+
+async def bot(runner_args: RunnerArguments):
+    """One conversation. The runner calls this each time a browser connects."""
+    settings = load_settings()
+    transport = await create_transport(runner_args, TRANSPORTS)
+    voice = build_pipeline(transport, settings)
+
+    worker = PipelineWorker(voice.pipeline, params=PipelineParams())
+    runner = WorkerRunner(handle_sigint=runner_args.handle_sigint)
+    await runner.add_workers(worker)
+
+    @worker.rtvi.event_handler("on_client_ready")
+    async def greet(rtvi):
+        # The caller has not said anything yet, so ask the LLM to open the conversation.
+        voice.context.add_message({"role": "user", "content": settings.greeting_instruction})
+        await worker.queue_frames([LLMRunFrame()])
+
+    @transport.event_handler("on_client_disconnected")
+    async def hang_up(transport, client):
+        logger.info("Caller left, ending the conversation")
+        await runner.cancel()
+
+    await runner.run()
+
+
+if __name__ == "__main__":
+    from pipecat.runner.run import main
+
+    main()
