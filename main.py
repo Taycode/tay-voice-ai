@@ -8,6 +8,7 @@ web page that sends your microphone to this process and plays the reply.
 
 from loguru import logger
 from pipecat.frames.frames import LLMRunFrame
+from pipecat.observers.loggers.transcription_log_observer import TranscriptionLogObserver
 from pipecat.observers.user_bot_latency_observer import UserBotLatencyObserver
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.runner.types import RunnerArguments
@@ -36,7 +37,7 @@ async def bot(runner_args: RunnerArguments):
     worker = PipelineWorker(
         voice.pipeline,
         params=PipelineParams(enable_metrics=True),
-        observers=[latency],
+        observers=[latency, TranscriptionLogObserver()],  # also log what the caller said
     )
     runner = WorkerRunner(handle_sigint=runner_args.handle_sigint)
     await runner.add_workers(worker)

@@ -13,9 +13,9 @@ your voice → speech-to-text → turn-taking → LLM → text-to-speech → its
 | Stage | What it does | Provided by |
 |---|---|---|
 | Transport | carries audio in and out | Pipecat's local browser page |
-| Voice detection | "someone is speaking" / "silence" | Silero, runs locally |
-| Speech-to-text | audio to words, while you speak | Deepgram |
-| Turn detection | decides you have finished your thought | Smart Turn, runs locally |
+| Speech-to-text | audio to words, while you speak | Deepgram Flux |
+| Turn detection | decides when you start and finish your turn | Deepgram Flux, same service |
+| Voice detection | marks when you went quiet, for the latency printout only | Silero, runs locally |
 | LLM | writes the reply | DeepSeek |
 | Text-to-speech | reply to audio, sentence by sentence | Deepgram |
 
@@ -33,11 +33,14 @@ uv run main.py
 
 Open http://localhost:7860, allow the microphone, and talk.
 
+Run the tests with `uv run pytest`.
+
 ## Layout
 
 ```
 config.py     settings, read from the environment once
 pipeline.py   the stages, in order
+turn_start.py when the caller's speech counts as an interruption
 main.py       starts a conversation when a browser connects
 ```
 
