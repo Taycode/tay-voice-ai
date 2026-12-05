@@ -15,8 +15,8 @@ from pipecat.processors.aggregators.llm_response_universal import (
     LLMContextAggregatorPair,
     LLMUserAggregatorParams,
 )
-from pipecat.services.cartesia.tts import CartesiaTTSService
 from pipecat.services.deepgram.stt import DeepgramSTTService
+from pipecat.services.deepgram.tts import DeepgramTTSService
 from pipecat.services.deepseek.llm import DeepSeekLLMService
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.turns.user_stop import TurnAnalyzerUserTurnStopStrategy
@@ -42,9 +42,9 @@ def build_pipeline(transport: BaseTransport, settings: Settings) -> VoicePipelin
     )
 
     # Text-to-speech: turns the reply into audio, one sentence at a time.
-    tts = CartesiaTTSService(
-        api_key=settings.cartesia_api_key,
-        settings=CartesiaTTSService.Settings(voice=settings.cartesia_voice_id),
+    tts = DeepgramTTSService(
+        api_key=settings.deepgram_api_key,
+        settings=DeepgramTTSService.Settings(voice=settings.voice),
     )
 
     # Turn-taking. Two questions are answered here, by two small local models:

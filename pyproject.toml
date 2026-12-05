@@ -4,6 +4,6 @@ version = "0.1.0"
 description = "Add your description here"
 requires-python = ">=3.12"
 dependencies = [
-    "pipecat-ai[cartesia,deepgram,deepseek,local-smart-turn-v3,runner,silero,webrtc]>=1.18.0",
+    "pipecat-ai[deepgram,deepseek,local-smart-turn-v3,runner,silero,webrtc]>=1.18.0",
     "python-dotenv>=1.2.4",
 ]

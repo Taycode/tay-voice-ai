@@ -17,16 +17,15 @@ SYSTEM_PROMPT = (
 
 GREETING_INSTRUCTION = "Greet the caller in one short sentence and ask how you can help."
 
-# One of Cartesia's stock English voices. Any voice id from their library works.
-DEFAULT_VOICE_ID = "86e30c1d-714b-4074-a1f2-1cb6b552fb49"
+# One of Deepgram's stock English voices. Any voice name from their library works.
+DEFAULT_VOICE = "aura-2-helena-en"
 
 
 @dataclass(frozen=True)
 class Settings:
-    deepgram_api_key: str  # speech-to-text
+    deepgram_api_key: str  # speech-to-text and text-to-speech
     deepseek_api_key: str  # LLM
-    cartesia_api_key: str  # text-to-speech
-    cartesia_voice_id: str
+    voice: str
     system_prompt: str
     greeting_instruction: str
 
@@ -37,8 +36,7 @@ def load_settings() -> Settings:
     return Settings(
         deepgram_api_key=_required("DEEPGRAM_API_KEY"),
         deepseek_api_key=_required("DEEPSEEK_API_KEY"),
-        cartesia_api_key=_required("CARTESIA_API_KEY"),
-        cartesia_voice_id=os.getenv("CARTESIA_VOICE_ID", DEFAULT_VOICE_ID),
+        voice=os.getenv("DEEPGRAM_VOICE", DEFAULT_VOICE),
         system_prompt=SYSTEM_PROMPT,
         greeting_instruction=GREETING_INSTRUCTION,
     )
