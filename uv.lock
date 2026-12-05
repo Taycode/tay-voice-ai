@@ -2742,7 +2742,7 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "pipecat-ai", extras = ["cartesia", "deepgram", "deepseek", "local-smart-turn-v3", "runner", "silero", "webrtc"], specifier = ">=1.18.0" },
+    { name = "pipecat-ai", extras = ["deepgram", "deepseek", "local-smart-turn-v3", "runner", "silero", "webrtc"], specifier = ">=1.18.0" },
     { name = "python-dotenv", specifier = ">=1.2.4" },
 ]
 
