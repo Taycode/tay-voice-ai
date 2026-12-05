@@ -7,7 +7,6 @@ what happens when the caller speaks.
 
 from dataclasses import dataclass
 
-from pipecat.audio.turn.smart_turn.local_smart_turn_v3 import LocalSmartTurnAnalyzerV3
 from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.processors.aggregators.llm_context import LLMContext
@@ -15,14 +14,15 @@ from pipecat.processors.aggregators.llm_response_universal import (
     LLMContextAggregatorPair,
     LLMUserAggregatorParams,
 )
-from pipecat.services.deepgram.stt import DeepgramSTTService
+from pipecat.services.deepgram.flux.stt import DeepgramFluxSTTService
 from pipecat.services.deepgram.tts import DeepgramTTSService
 from pipecat.services.deepseek.llm import DeepSeekLLMService
 from pipecat.transports.base_transport import BaseTransport
-from pipecat.turns.user_stop import TurnAnalyzerUserTurnStopStrategy
+from pipecat.turns.user_stop import ExternalUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from config import Settings
+from turn_start import IgnoreBackchannelsTurnStart
 
 
 @dataclass
@@ -32,8 +32,13 @@ class VoicePipeline:
 
 
 def build_pipeline(transport: BaseTransport, settings: Settings) -> VoicePipeline:
-    # Speech-to-text: streams the caller's audio out, gets words back while they speak.
-    stt = DeepgramSTTService(api_key=settings.deepgram_api_key)
+    # Speech-to-text AND turn detection: Deepgram Flux streams words back while the caller
+    # speaks, and also decides when their turn starts and ends. The end-of-turn message
+    # carries the final words, so no transcript can arrive after the turn is over.
+    stt = DeepgramFluxSTTService(
+        api_key=settings.deepgram_api_key,
+        settings=DeepgramFluxSTTService.Settings(eot_threshold=settings.end_of_turn_confidence),
+    )
 
     # LLM: writes the reply, streamed word by word.
     llm = DeepSeekLLMService(
@@ -47,17 +52,20 @@ def build_pipeline(transport: BaseTransport, settings: Settings) -> VoicePipelin
         settings=DeepgramTTSService.Settings(voice=settings.voice),
     )
 
-    # Turn-taking. Two questions are answered here, by two small local models:
-    #   "is someone speaking right now?"  -> Silero voice activity detection (VAD)
-    #   "have they finished their thought?" -> Smart Turn, which listens to how the
-    #                                          last words sounded, not just to silence
+    # Turn-taking. Flux (above) decides; these two rules just act on what it says:
+    #   start: Flux heard the caller begin a turn  -> open it (and interrupt the agent),
+    #          unless the agent is talking and the caller only said "mhm" or "yeah"
+    #   stop:  Flux heard the caller finish        -> hand their words to the LLM
+    # Silero voice detection decides nothing here. It only marks the moment the caller
+    # went quiet, which the latency stopwatch in main.py measures from.
     context = LLMContext()
     user_turn, assistant_turn = LLMContextAggregatorPair(
         context,
         user_params=LLMUserAggregatorParams(
             vad_analyzer=SileroVADAnalyzer(),
             user_turn_strategies=UserTurnStrategies(
-                stop=[TurnAnalyzerUserTurnStopStrategy(turn_analyzer=LocalSmartTurnAnalyzerV3())],
+                start=[IgnoreBackchannelsTurnStart()],
+                stop=[ExternalUserTurnStopStrategy()],
             ),
         ),
     )
