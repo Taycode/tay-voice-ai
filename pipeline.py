@@ -57,7 +57,8 @@ def build_pipeline(transport: BaseTransport, settings: Settings) -> VoicePipelin
 
     # Turn-taking. Flux (above) decides; these two rules just act on what it says:
     #   start: Flux heard the caller begin a turn  -> open it (and interrupt the agent),
-    #          unless the agent is talking and the caller only said "mhm" or "yeah"
+    #          unless the agent is talking and a small local model (Pipecat Tone) reads
+    #          the caller's words, with the agent's, as only "mhm" or "okay"
     #   stop:  Flux thinks the caller has probably finished -> the LLM starts replying,
     #          but the reply is held until Flux is sure. If the caller keeps talking, or
     #          their final words differ, the held reply is thrown away and never heard.
@@ -69,7 +70,9 @@ def build_pipeline(transport: BaseTransport, settings: Settings) -> VoicePipelin
         user_params=LLMUserAggregatorParams(
             vad_analyzer=SileroVADAnalyzer(),
             user_turn_strategies=UserTurnStrategies(
-                start=[IgnoreBackchannelsTurnStart()],
+                # assistant_turn is assigned on this same line; the rule reads it only
+                # later, during the call, to see what the agent is saying.
+                start=[IgnoreBackchannelsTurnStart(agent_words=lambda: assistant_turn.aggregation_string())],
                 stop=[EagerUserTurnStopStrategy()],
             ),
         ),
