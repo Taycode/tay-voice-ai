@@ -15,6 +15,7 @@ your voice → speech-to-text → turn-taking → LLM → text-to-speech → its
 | Transport | carries audio in and out | Pipecat's local browser page |
 | Speech-to-text | audio to words, while you speak | Deepgram Flux |
 | Turn detection | decides when you start and finish your turn | Deepgram Flux, same service |
+| Backchannels | while the agent talks, tells "mhm" from a real interruption | Pipecat Tone, a small model that runs locally |
 | Voice detection | marks when you went quiet, for the latency printout only | Silero, runs locally |
 | LLM | writes the reply | DeepSeek |
 | Text-to-speech | reply to audio, sentence by sentence | Deepgram |
@@ -40,7 +41,7 @@ Run the tests with `uv run pytest`.
 ```
 config.py     settings, read from the environment once
 pipeline.py   the stages, in order
-turn_start.py when the caller's speech counts as an interruption
+turn_start.py when the caller's speech counts as an interruption (asks Pipecat Tone)
 main.py       starts a conversation when a browser connects
 ```
 
