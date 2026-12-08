@@ -14,7 +14,6 @@ from pipecat.processors.aggregators.llm_response_universal import (
     LLMContextAggregatorPair,
     LLMUserAggregatorParams,
 )
-from pipecat.services.deepgram.flux.stt import DeepgramFluxSTTService
 from pipecat.services.deepgram.tts import DeepgramTTSService
 from pipecat.services.deepseek.llm import DeepSeekLLMService
 from pipecat.transports.base_transport import BaseTransport
@@ -22,6 +21,7 @@ from pipecat.turns.user_stop import EagerUserTurnStopStrategy
 from pipecat.turns.user_turn_strategies import UserTurnStrategies
 
 from config import Settings
+from flux_stt import FluxSTT
 from turn_start import IgnoreBackchannelsTurnStart
 
 
@@ -37,9 +37,10 @@ def build_pipeline(transport: BaseTransport, settings: Settings) -> VoicePipelin
     # carries the final words, so no transcript can arrive after the turn is over.
     # Flux also sends an early "probably done" (Pipecat's default confidence, 0.5) before
     # it is sure (end_of_turn_confidence). The LLM starts on that early signal; see below.
-    stt = DeepgramFluxSTTService(
+    # FluxSTT is Pipecat's Flux service with one bug worked around; see flux_stt.py.
+    stt = FluxSTT(
         api_key=settings.deepgram_api_key,
-        settings=DeepgramFluxSTTService.Settings(eot_threshold=settings.end_of_turn_confidence),
+        settings=FluxSTT.Settings(eot_threshold=settings.end_of_turn_confidence),
         enable_eager_end_of_turn=True,
     )
 
