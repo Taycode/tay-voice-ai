@@ -18,16 +18,17 @@ your voice → speech-to-text → turn-taking → LLM → text-to-speech → its
 | Backchannels | while the agent talks, tells "mhm" from a real interruption | Pipecat Tone, a small model that runs locally |
 | Voice detection | marks when you went quiet, for the latency printout only | Silero, runs locally |
 | LLM | writes the reply | DeepSeek |
-| Text-to-speech | reply to audio, sentence by sentence | Deepgram |
+| Text-to-speech | reply to audio, sentence by sentence; reports when each word plays | Cartesia |
 
 The whole pipeline is one list in [pipeline.py](pipeline.py). Read it top to bottom.
 
 ## Run it
 
-Needs [uv](https://docs.astral.sh/uv/) and API keys for Deepgram and DeepSeek.
+Needs [uv](https://docs.astral.sh/uv/) and three API keys: Deepgram (speech-to-text),
+DeepSeek (the LLM) and Cartesia (the voice).
 
 ```
-cp .env.example .env     # then fill in the two keys
+cp .env.example .env     # then fill in the three keys
 uv sync
 uv run main.py
 ```

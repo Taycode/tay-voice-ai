@@ -11,6 +11,7 @@ from pipecat.frames.frames import LLMRunFrame
 from pipecat.observers.loggers.transcription_log_observer import TranscriptionLogObserver
 from pipecat.observers.user_bot_latency_observer import UserBotLatencyObserver
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
+from pipecat.processors.aggregators.llm_response_universal import AssistantTurnStoppedMessage
 from pipecat.runner.types import RunnerArguments
 from pipecat.runner.utils import create_transport
 from pipecat.transports.base_transport import TransportParams
@@ -44,10 +45,21 @@ async def bot(runner_args: RunnerArguments):
     runner = WorkerRunner(handle_sigint=runner_args.handle_sigint)
     await runner.add_workers(worker)
 
+    @latency.event_handler("on_latency_measured")
+    async def count_reply(observer, secs):
+        summary.add_reply(secs)
+
     @latency.event_handler("on_latency_breakdown")
     async def print_latency(observer, breakdown):
         logger.info("Turn latency:\n" + "\n".join(breakdown.turn_contribution_lines()))
         summary.add_turn(breakdown)
+
+    @voice.assistant_turn.event_handler("on_assistant_turn_stopped")
+    async def log_what_was_heard(aggregator, message: AssistantTurnStoppedMessage):
+        """When the caller cuts the agent off, show what it will remember of that reply."""
+        if message.interrupted:
+            kept = f'"{message.content}"' if message.content else "nothing"
+            logger.info(f"Cut off. Agent remembers: {kept}")
 
     @worker.rtvi.event_handler("on_client_ready")
     async def greet(rtvi):

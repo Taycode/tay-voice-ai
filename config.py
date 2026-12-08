@@ -17,8 +17,9 @@ SYSTEM_PROMPT = (
 
 GREETING_INSTRUCTION = "Greet the caller in one short sentence and ask how you can help."
 
-# One of Deepgram's stock English voices. Any voice name from their library works.
-DEFAULT_VOICE = "aura-2-helena-en"
+# Cartesia's stock English voice "Tessa - Kind Companion": warm and conversational.
+# Any Cartesia voice ID works; set CARTESIA_VOICE in .env to change it.
+DEFAULT_VOICE = "6ccbfb76-1fc6-48f7-b71d-91ac6298247b"
 
 # How sure Deepgram Flux must be that the caller has finished before the agent answers,
 # 0.5 to 0.9. Higher waits through more mid-sentence pauses but answers later. Flux's own
@@ -28,8 +29,9 @@ END_OF_TURN_CONFIDENCE = 0.85
 
 @dataclass(frozen=True)
 class Settings:
-    deepgram_api_key: str  # speech-to-text and text-to-speech
+    deepgram_api_key: str  # speech-to-text
     deepseek_api_key: str  # LLM
+    cartesia_api_key: str  # text-to-speech
     voice: str
     end_of_turn_confidence: float
     system_prompt: str
@@ -42,7 +44,8 @@ def load_settings() -> Settings:
     return Settings(
         deepgram_api_key=_required("DEEPGRAM_API_KEY"),
         deepseek_api_key=_required("DEEPSEEK_API_KEY"),
-        voice=os.getenv("DEEPGRAM_VOICE", DEFAULT_VOICE),
+        cartesia_api_key=_required("CARTESIA_API_KEY"),
+        voice=os.getenv("CARTESIA_VOICE", DEFAULT_VOICE),
         end_of_turn_confidence=END_OF_TURN_CONFIDENCE,
         system_prompt=SYSTEM_PROMPT,
         greeting_instruction=GREETING_INSTRUCTION,
