@@ -42,6 +42,7 @@ Run the tests with `uv run pytest`.
 config.py     settings, read from the environment once
 pipeline.py   the stages, in order
 turn_start.py when the caller's speech counts as an interruption (asks Pipecat Tone)
+flux_stt.py   Deepgram Flux, with one Pipecat bug worked around
 main.py       starts a conversation when a browser connects
 ```
 
