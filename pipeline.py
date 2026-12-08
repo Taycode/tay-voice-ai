@@ -11,10 +11,11 @@ from pipecat.audio.vad.silero import SileroVADAnalyzer
 from pipecat.pipeline.pipeline import Pipeline
 from pipecat.processors.aggregators.llm_context import LLMContext
 from pipecat.processors.aggregators.llm_response_universal import (
+    LLMAssistantAggregator,
     LLMContextAggregatorPair,
     LLMUserAggregatorParams,
 )
-from pipecat.services.deepgram.tts import DeepgramTTSService
+from pipecat.services.cartesia.tts import CartesiaTTSService
 from pipecat.services.deepseek.llm import DeepSeekLLMService
 from pipecat.transports.base_transport import BaseTransport
 from pipecat.turns.user_stop import EagerUserTurnStopStrategy
@@ -29,6 +30,7 @@ from turn_start import IgnoreBackchannelsTurnStart
 class VoicePipeline:
     pipeline: Pipeline
     context: LLMContext  # the conversation so far, as the LLM sees it
+    assistant_turn: LLMAssistantAggregator  # records what the agent said
 
 
 def build_pipeline(transport: BaseTransport, settings: Settings) -> VoicePipeline:
@@ -51,9 +53,12 @@ def build_pipeline(transport: BaseTransport, settings: Settings) -> VoicePipelin
     )
 
     # Text-to-speech: turns the reply into audio, one sentence at a time.
-    tts = DeepgramTTSService(
-        api_key=settings.deepgram_api_key,
-        settings=DeepgramTTSService.Settings(voice=settings.voice),
+    # Cartesia reports when each word plays, so the reply's text is recorded word by word
+    # as the caller hears it. When the caller cuts in, the agent remembers only the words
+    # that were heard, not the rest of the reply.
+    tts = CartesiaTTSService(
+        api_key=settings.cartesia_api_key,
+        settings=CartesiaTTSService.Settings(voice=settings.voice),
     )
 
     # Turn-taking. Flux (above) decides; these two rules just act on what it says:
@@ -90,4 +95,4 @@ def build_pipeline(transport: BaseTransport, settings: Settings) -> VoicePipelin
             assistant_turn,  # records what the agent said, so the next turn has context
         ]
     )
-    return VoicePipeline(pipeline=pipeline, context=context)
+    return VoicePipeline(pipeline=pipeline, context=context, assistant_turn=assistant_turn)
