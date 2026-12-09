@@ -31,7 +31,7 @@ async def bot(runner_args: RunnerArguments):
     """One conversation. The runner calls this each time a browser connects."""
     settings = load_settings()
     transport = await create_transport(runner_args, TRANSPORTS)
-    voice = build_pipeline(transport, settings)
+    voice = await build_pipeline(transport, settings)
 
     # A stopwatch beside the pipeline: from the caller going quiet to the agent's
     # first audio, split by stage. enable_metrics makes each service report its share.
@@ -63,17 +63,19 @@ async def bot(runner_args: RunnerArguments):
 
     @worker.rtvi.event_handler("on_client_ready")
     async def greet(rtvi):
-        # The caller has not said anything yet, so ask the LLM to open the conversation.
-        voice.context.add_message({"role": "user", "content": settings.greeting_instruction})
+        # The caller has not said anything yet. Run the LLM on its instructions alone,
+        # which tell it how to open the call.
         await worker.queue_frames([LLMRunFrame()])
 
     @transport.event_handler("on_client_disconnected")
     async def hang_up(transport, client):
         logger.info("Caller left, ending the conversation")
-        summary.log()
         await runner.cancel()
 
     await runner.run()
+    # Here, not in the caller-left handler above: when the agent ends the call, the caller
+    # never "leaves", so only this line runs for both endings.
+    summary.log()
 
 
 if __name__ == "__main__":

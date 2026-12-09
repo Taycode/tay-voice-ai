@@ -18,6 +18,7 @@ your voice → speech-to-text → turn-taking → LLM → text-to-speech → its
 | Backchannels | while the agent talks, tells "mhm" from a real interruption | Pipecat Tone, a small model that runs locally |
 | Voice detection | marks when you went quiet, for the latency printout only | Silero, runs locally |
 | LLM | writes the reply | DeepSeek |
+| Tools | weather, public holidays, exchange rates, web search, hang up | Open-Meteo, Nager.Date, Frankfurter, Keenable (all free, no key); [lookups.py](lookups.py), [hang_up.py](hang_up.py) |
 | Text-to-speech | reply to audio, sentence by sentence; reports when each word plays | Cartesia |
 
 The whole pipeline is one list in [pipeline.py](pipeline.py). Read it top to bottom.
