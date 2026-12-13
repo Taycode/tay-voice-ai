@@ -2,10 +2,12 @@
 
     uv run main.py                              # browser
     uv run main.py -t twilio -x <ngrok domain>  # phone, through Twilio (twilio_call.py)
+    uv run main.py -t sip -d                    # phone, the bot answers over SIP itself
 
 In the browser, open the address it prints. Pipecat's development runner serves a small
 web page that sends your microphone to this process and plays the reply. On the phone,
-dial the Twilio number; the README says how to point it here.
+dial the Twilio number; the README says how to point it here. Over SIP the run answers
+one call and ends with it; its settings are the SIP_* lines in .env.
 """
 
 from loguru import logger
@@ -17,6 +19,7 @@ from pipecat.processors.aggregators.llm_response_universal import AssistantTurnS
 from pipecat.runner.types import RunnerArguments, WebSocketRunnerArguments
 from pipecat.runner.utils import create_transport
 from pipecat.transports.base_transport import TransportParams
+from pipecat.transports.sip.transport import SIPParams
 from pipecat.workers.runner import WorkerRunner
 
 from call_latency import CallLatencySummary
@@ -27,6 +30,7 @@ from twilio_call import twilio_transport
 # How each kind of connection carries audio; the runner's -t flag picks one.
 TRANSPORTS = {
     "webrtc": lambda: TransportParams(audio_in_enabled=True, audio_out_enabled=True),
+    "sip": lambda: SIPParams(audio_in_enabled=True, audio_out_enabled=True),
 }
 
 

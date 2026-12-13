@@ -12,7 +12,7 @@ your voice → speech-to-text → turn-taking → LLM → text-to-speech → its
 
 | Stage | What it does | Provided by |
 |---|---|---|
-| Transport | carries audio in and out | Pipecat's local browser page, or a phone call through Twilio ([twilio_call.py](twilio_call.py)) |
+| Transport | carries audio in and out | Pipecat's local browser page, or a phone call through Twilio ([twilio_call.py](twilio_call.py)), or over SIP (Pipecat's SIP transport) |
 | Speech-to-text | audio to words, while you speak | Deepgram Flux |
 | Turn detection | decides when you start and finish your turn | Deepgram Flux, same service |
 | Backchannels | while the agent talks, tells "mhm" from a real interruption | Pipecat Tone, a small model that runs locally |
@@ -78,6 +78,28 @@ The log shows Twilio's side of the call in lines that start with `Twilio:`:
 | `stream stopped, the caller hung up` | the caller ended the call |
 | `closing the stream, which ends the call` | the agent ended the call |
 | `played-up-to-here marks came back N ms after we sent them` | once per call: every second of reply audio we ask Twilio to tell us when it has played up to there. The time is a round trip: our audio's way to Twilio, its wait in Twilio's buffer, and the answer's way back. The phone network's delay to the caller's ear is not in it |
+
+### Over SIP: the bot answers the call itself (works only with a public address)
+
+Instead of Twilio answering and streaming, a Twilio Elastic SIP Trunk hands the raw call to
+this process, and Pipecat's SIP transport (baresip inside) answers it like a desk phone:
+SIP messages set the call up, and the voice travels as RTP packets straight between Twilio
+and the bot.
+
+```
+uv run main.py -t sip -d    # one call per run; settings are the SIP_* lines in .env.example
+```
+
+**From a laptop it drops after 32 seconds.** We tried it with the trunk's address pointing at
+an ngrok TCP tunnel to port 5060. Twilio's call (`INVITE`) arrived and the bot answered
+(`200 OK`), but the answer says "write back to me at 192.168.x.x", the laptop's private
+address. Twilio's confirmation (`ACK`) went there and was lost, the bot kept resending its
+answer, and gave up at exactly 32 s. The caller hears silence throughout, because the
+conversation only starts once the call is confirmed. baresip has no setting to put the
+tunnel's address in that line.
+
+On a host with a public address the answer carries that address, which is the setup
+Pipecat's own SIP example uses with a Twilio trunk. We haven't run it that way.
 
 ## Layout
 
