@@ -12,7 +12,7 @@ your voice → speech-to-text → turn-taking → LLM → text-to-speech → its
 
 | Stage | What it does | Provided by |
 |---|---|---|
-| Transport | carries audio in and out | Pipecat's local browser page |
+| Transport | carries audio in and out | Pipecat's local browser page, or a phone call through Twilio ([twilio_call.py](twilio_call.py)) |
 | Speech-to-text | audio to words, while you speak | Deepgram Flux |
 | Turn detection | decides when you start and finish your turn | Deepgram Flux, same service |
 | Backchannels | while the agent talks, tells "mhm" from a real interruption | Pipecat Tone, a small model that runs locally |
@@ -38,6 +38,40 @@ Open http://localhost:7860, allow the microphone, and talk.
 
 Run the tests with `uv run pytest`.
 
+## On the phone
+
+Someone dials the Twilio number. Twilio answers and asks this process what to do; Pipecat's
+runner replies "stream the call to our WebSocket". From then on Twilio sends the caller's
+audio over that WebSocket (8 kHz mu-law, the phone network's format) and plays whatever
+audio comes back. The pipeline is the same one the browser uses.
+
+Twilio has to reach your laptop from the internet, which is what [ngrok](https://ngrok.com/)
+is for: it gives you a public address that forwards to port 7860. The free plan gives you one
+fixed domain, so you only set up Twilio once.
+
+1. Start the tunnel: `ngrok http 7860`, and note your domain (like `something.ngrok-free.app`).
+2. In the Twilio console: Phone Numbers > Manage > Active numbers > your number >
+   Voice Configuration. Set "A call comes in" to Webhook, `https://<your-ngrok-domain>/`, HTTP POST.
+3. Start the agent with your domain, without `https://`:
+
+```
+uv run main.py -t twilio -x <your-ngrok-domain>
+```
+
+Then dial the number. No Twilio keys are needed: when the call ends, the agent closes the
+WebSocket and Twilio hangs up.
+
+The log shows Twilio's side of the call in lines that start with `Twilio:`:
+
+| Log line | What it means |
+|---|---|
+| `call ... started, stream ...` | Twilio opened the WebSocket; the call is live |
+| `first audio sent Ns after the stream started` | how long after pickup the greeting started going out (the caller hears silence until then) |
+| `sent clear, the caller cut in` | the caller interrupted, so Twilio drops the reply audio it still held |
+| `stream stopped, the caller hung up` | the caller ended the call |
+| `closing the stream, which ends the call` | the agent ended the call |
+| `our audio played N ms after we sent it` | once per call: how long our audio waited in Twilio before the caller heard it (from Twilio's "mark" replies; the phone network's own delay is not included) |
+
 ## Layout
 
 ```
@@ -45,7 +79,8 @@ config.py     settings, read from the environment once
 pipeline.py   the stages, in order
 turn_start.py when the caller's speech counts as an interruption (asks Pipecat Tone)
 flux_stt.py   Deepgram Flux, with one Pipecat bug worked around
-main.py       starts a conversation when a browser connects
+main.py       starts a conversation when a browser connects or a call comes in
+twilio_call.py the phone line: Twilio's WebSocket, with a log of what Twilio did
 ```
 
 ## Rules this code follows
