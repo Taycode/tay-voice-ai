@@ -43,7 +43,8 @@ async def build_pipeline(transport: BaseTransport, settings: Settings) -> VoiceP
     # carries the final words, so no transcript can arrive after the turn is over.
     # Flux also sends an early "probably done" (Pipecat's default confidence, 0.5) before
     # it is sure (end_of_turn_confidence). The LLM starts on that early signal; see below.
-    # FluxSTT is Pipecat's Flux service with one bug worked around; see flux_stt.py.
+    # FluxSTT is Pipecat's Flux service with one bug worked around, and it stamps when
+    # the caller's last word ended for the latency summary; see flux_stt.py.
     stt = FluxSTT(
         api_key=settings.deepgram_api_key,
         settings=FluxSTT.Settings(eot_threshold=settings.end_of_turn_confidence),
@@ -88,7 +89,8 @@ async def build_pipeline(transport: BaseTransport, settings: Settings) -> VoiceP
     #          but the reply is held until Flux is sure. If the caller keeps talking, or
     #          their final words differ, the held reply is thrown away and never heard.
     # Silero voice detection decides nothing here. It only marks the moment the caller
-    # went quiet, which the latency stopwatch in main.py measures from.
+    # went quiet, for Pipecat's per-stage latency breakdown (main.py) and as the second
+    # clock the call summary prints beside Flux's (call_latency.py).
     user_turn, assistant_turn = LLMContextAggregatorPair(
         context,
         user_params=LLMUserAggregatorParams(

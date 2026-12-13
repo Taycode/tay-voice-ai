@@ -16,7 +16,7 @@ your voice → speech-to-text → turn-taking → LLM → text-to-speech → its
 | Speech-to-text | audio to words, while you speak | Deepgram Flux |
 | Turn detection | decides when you start and finish your turn | Deepgram Flux, same service |
 | Backchannels | while the agent talks, tells "mhm" from a real interruption | Pipecat Tone, a small model that runs locally |
-| Voice detection | marks when you went quiet, for the latency printout only | Silero, runs locally |
+| Voice detection | marks when you went quiet, for Pipecat's per-stage latency printout and as a second clock beside Flux's | Silero, runs locally |
 | LLM | writes the reply | DeepSeek |
 | Tools | weather, public holidays, exchange rates, web search, hang up | Open-Meteo, Nager.Date, Frankfurter, Keenable (all free, no key); [lookups.py](lookups.py), [hang_up.py](hang_up.py) |
 | Text-to-speech | reply to audio, sentence by sentence; reports when each word plays | Cartesia |
@@ -37,6 +37,10 @@ uv run main.py
 Open http://localhost:7860, allow the microphone, and talk.
 
 Run the tests with `uv run pytest`.
+
+## How reply time is measured
+
+Each reply is timed from the moment your last word ended to the moment our server sends the agent's first audio. Flux reports when each word it heard ended, and it is the same service whose words the agent answers, so the clock can't start at an earlier pause ([call_latency.py](call_latency.py), [flux_stt.py](flux_stt.py)). Silero's "you went quiet" is printed beside it on every turn: it can miss quiet last words, and then its clock starts at the pause before them. Both clocks stop when our server sends the first audio, so the time for audio to cross the network and play on your side is not included.
 
 ## On the phone
 
@@ -81,7 +85,7 @@ The log shows Twilio's side of the call in lines that start with `Twilio:`:
 config.py     settings, read from the environment once
 pipeline.py   the stages, in order
 turn_start.py when the caller's speech counts as an interruption (asks Pipecat Tone)
-flux_stt.py   Deepgram Flux, with one Pipecat bug worked around
+flux_stt.py   Deepgram Flux, with one Pipecat bug worked around; stamps when you finished
 main.py       starts a conversation when a browser connects or a call comes in
 twilio_call.py the phone line: Twilio's WebSocket, with a log of what Twilio did
 ```

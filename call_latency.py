@@ -1,52 +1,92 @@
 """One latency summary per call, so two runs can be compared with a single glance.
 
-Pipecat's stopwatch reports each turn on its own. This collects those reports and,
-when the call ends, prints the median, P95 and worst reply time, how much of it was spent
-waiting for Flux to decide the caller had finished, and how many early replies were
-started on Flux's "probably done" signal and how many of those were thrown away.
+Each reply is timed from Flux's stamp of when the caller's last word ended (flux_stt.py)
+to the agent's first audio, with Silero's "caller went quiet" clock beside it.
+
+When the call ends, this prints the median, P95 and worst reply time, how much of it
+was spent waiting for Flux to decide the caller had finished, how often Silero's clock
+was off, and how many early replies were started on Flux's "probably done" signal and
+how many of those were thrown away.
 """
 
+import time
 from statistics import median, quantiles
 
 from loguru import logger
-from pipecat.frames.frames import EagerTranscriptionFrame, UserTurnResponseCancelFrame
+from pipecat.frames.frames import (
+    BotStartedSpeakingFrame,
+    EagerTranscriptionFrame,
+    TranscriptionFrame,
+    UserStoppedSpeakingFrame,
+    UserTurnResponseCancelFrame,
+    VADUserStartedSpeakingFrame,
+    VADUserStoppedSpeakingFrame,
+)
 from pipecat.observers.base_observer import BaseObserver, FramePushed
-from pipecat.observers.user_bot_latency_observer import LatencyBreakdown, MeasuredFrom
 from pipecat.processors.frame_processor import FrameDirection
+
+# Further apart than this, Silero's clock counts as off for the turn.
+SILERO_OFF_SECS = 0.3
 
 
 class CallLatencySummary(BaseObserver):
     def __init__(self):
-        super().__init__()
-        self._reply_secs: list[float] = []  # caller went quiet -> agent's first audio
-        self._waiting_secs: list[float] = []  # caller went quiet -> turn judged over
-        # An observer sees a frame at every hop through the pipeline, so count ids.
-        self._early_replies: set[int] = set()
-        self._thrown_away: set[int] = set()
+        super().__init__(observe_every_push=False)
+        self._reply_secs: list[float] = []  # caller's last word -> agent's first audio
+        self._waiting_secs: list[float] = []  # caller's last word -> turn judged over
+        self._silero_turns = 0
+        self._silero_off = 0  # ... and its clock was off by more than SILERO_OFF_SECS
+        self._early_replies = 0
+        self._thrown_away = 0
 
-    def add_reply(self, secs: float):
-        """Count one reply: caller went quiet -> agent's first audio."""
-        self._reply_secs.append(secs)
-
-    def add_turn(self, breakdown: LatencyBreakdown):
-        """Count how long one turn took to be judged over.
-
-        The breakdown loses its start time when the caller interrupts, so after an
-        interruption it is timed from the browser connecting and skipped here; the
-        reply time itself still comes in through add_reply.
-        """
-        if breakdown.measured_from != MeasuredFrom.USER_SILENCE:
-            return
-        if breakdown.user_turn_secs is not None:
-            self._waiting_secs.append(breakdown.user_turn_secs)
+        self._last_word: str | None = None
+        self._finished_at: float | None = None  # Flux: the caller's last word ended
+        self._silero_quiet_at: float | None = None  # Silero: the caller went quiet
+        self._turn_released_at: float | None = None  # set only for a turn waiting for a reply
 
     async def on_push_frame(self, data: FramePushed):
         if data.direction != FrameDirection.DOWNSTREAM:
             return
-        if isinstance(data.frame, EagerTranscriptionFrame):
-            self._early_replies.add(data.frame.id)
-        elif isinstance(data.frame, UserTurnResponseCancelFrame):
-            self._thrown_away.add(data.frame.id)
+        frame = data.frame
+        if isinstance(frame, EagerTranscriptionFrame):
+            self._early_replies += 1
+        elif isinstance(frame, UserTurnResponseCancelFrame):
+            self._thrown_away += 1
+        elif isinstance(frame, VADUserStartedSpeakingFrame):
+            self._silero_quiet_at = None
+        elif isinstance(frame, VADUserStoppedSpeakingFrame):
+            # Silero waits stop_secs of silence before it says so; Pipecat's rule.
+            self._silero_quiet_at = frame.timestamp - frame.stop_secs
+        elif isinstance(frame, TranscriptionFrame):
+            self._last_word = frame.text.split()[-1] if frame.text else None
+            self._finished_at = frame.metadata.get("caller_finished_at")
+        elif isinstance(frame, UserStoppedSpeakingFrame):
+            self._turn_released_at = time.time()
+        elif isinstance(frame, BotStartedSpeakingFrame) and self._turn_released_at is not None:
+            self._time_reply(time.time())
+
+    def _time_reply(self, first_audio_at: float):
+        """Count one reply, log its line, and clear the turn."""
+        if self._finished_at is None:
+            logger.info("Reply not timed: no word times from Flux for this turn")
+        else:
+            reply = first_audio_at - self._finished_at
+            self._reply_secs.append(reply)
+            self._waiting_secs.append(self._turn_released_at - self._finished_at)
+            silero = "none"
+            if self._silero_quiet_at is not None:
+                silero_reply = first_audio_at - self._silero_quiet_at
+                silero = f"{silero_reply:.2f}s"
+                self._silero_turns += 1
+                if abs(silero_reply - reply) > SILERO_OFF_SECS:
+                    self._silero_off += 1
+            logger.info(
+                f'Reply {reply:.2f}s after the caller\'s last word "{self._last_word}" '
+                f"(Silero's clock: {silero})"
+            )
+        self._finished_at = None
+        self._silero_quiet_at = None
+        self._turn_released_at = None
 
     def log(self):
         if not self._reply_secs:
@@ -68,7 +108,11 @@ class CallLatencySummary(BaseObserver):
                 f"worst {max(self._waiting_secs):.2f}s"
             )
         lines.append(
-            f"early replies started     {len(self._early_replies)}, "
-            f"thrown away {len(self._thrown_away)}"
+            f"Silero's clock off by >{SILERO_OFF_SECS}s  "
+            f"{self._silero_off} of {self._silero_turns} turns"
         )
-        logger.info("Call latency:\n" + "\n".join(lines))
+        lines.append(
+            f"early replies started     {self._early_replies}, "
+            f"thrown away {self._thrown_away}"
+        )
+        logger.info("Call latency, timed from the caller's last word:\n" + "\n".join(lines))
