@@ -2,8 +2,6 @@
 
 Replays a call from 12-07: the agent is talking, the caller says "Interest.", and Flux
 sends the words and "the caller finished" back to back with no live words before them.
-
-If the caller's finish time is placed wrong, every reply time in the call summary is off.
 """
 
 import asyncio
@@ -89,11 +87,7 @@ def test_caller_finish_time_counts_from_the_current_connection(monkeypatch):
         stt._websocket = FakeWebsocket()
         for _ in range(4):
             await stt._transport_send_audio(one_second)
-        turn = {
-            "event": "EndOfTurn",
-            "audio_window_end": 4.0,
-            "words": [{"word": "now?", "end": 3.52}],
-        }
+        turn = {"words": [{"word": "now?", "end": 3.52}]}
         frame = TranscriptionFrame(
             "What's the weather like in Lagos right now?", "", "", result=turn, finalized=True
         )
