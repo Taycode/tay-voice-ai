@@ -66,7 +66,7 @@ def test_turn_closes_when_flux_turn_end_is_kept():
 
 def test_pipecat_still_loses_the_turn_end():
     # Fails once Pipecat fixes https://github.com/pipecat-ai/pipecat/issues/6156:
-    # then delete flux_stt.py's first job and the two tests above.
+    # then delete flux_stt.py's first job, this test and the one above.
     assert not caller_turn_closes(ProposedUserStoppedSpeakingFrame())
 
 
