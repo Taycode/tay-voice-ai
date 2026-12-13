@@ -24,8 +24,7 @@ from config import load_settings
 from pipeline import build_pipeline
 from twilio_call import twilio_transport
 
-# How each kind of connection carries audio; the runner's -t flag picks one. A Twilio
-# call is not listed: twilio_call.py builds its transport itself.
+# How each kind of connection carries audio; the runner's -t flag picks one.
 TRANSPORTS = {
     "webrtc": lambda: TransportParams(audio_in_enabled=True, audio_out_enabled=True),
 }
@@ -72,8 +71,7 @@ async def bot(runner_args: RunnerArguments):
     @transport.event_handler("on_client_connected")
     async def greet(transport, client):
         # The caller has not said anything yet. Run the LLM on its instructions alone,
-        # which tell it how to open the call. Every transport reports "connected"; only the
-        # browser page also says "client ready", so a phone never got a greeting on that.
+        # which tell it how to open the call.
         await worker.queue_frames([LLMRunFrame()])
 
     @transport.event_handler("on_client_disconnected")

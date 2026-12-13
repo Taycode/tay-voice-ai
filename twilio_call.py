@@ -22,9 +22,7 @@ from pipecat.runner.utils import parse_telephony_websocket
 from pipecat.serializers.twilio import TwilioFrameSerializer
 from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams, FastAPIWebsocketTransport
 
-# How often to ask Twilio "tell me when you have played up to here", in seconds of
-# audio sent. The time until Twilio's answer reaches us is a round trip: our audio's way
-# to Twilio, its wait in Twilio's playback buffer, and the answer's way back.
+# How often to ask Twilio "tell me when you have played up to here", in seconds of audio sent.
 MARK_EVERY_SECS = 1.0
 
 
@@ -47,13 +45,11 @@ async def twilio_transport(websocket: WebSocket) -> FastAPIWebsocketTransport:
 class TracedTwilioSerializer(TwilioFrameSerializer):
     """Pipecat's Twilio serializer, plus a log line for each thing Twilio does.
 
-    Without it, the log shows nothing of Twilio's side: the stock serializer drops
-    Twilio's "mark" and "stop" messages, and Pipecat never sends a mark.
+    The stock one drops Twilio's "mark" and "stop" messages, so the log would show
+    nothing of Twilio's side.
     """
 
     def __init__(self, websocket: WebSocket, stream_sid: str):
-        # auto_hang_up off: we end the call by closing the WebSocket, not with Twilio's
-        # REST API, so no Twilio keys are needed.
         super().__init__(stream_sid, params=TwilioFrameSerializer.InputParams(auto_hang_up=False))
         self._websocket = websocket
         self._started_at = time.monotonic()
@@ -62,7 +58,6 @@ class TracedTwilioSerializer(TwilioFrameSerializer):
         self._marks_count = 0
         self._marks_sent: dict[str, float] = {}  # mark name -> when we sent it
         self._playback_delays: list[float] = []
-        self._summary_logged = False
 
     async def serialize(self, frame: Frame) -> str | bytes | None:
         if isinstance(frame, AudioRawFrame):
@@ -85,8 +80,6 @@ class TracedTwilioSerializer(TwilioFrameSerializer):
         elif event == "stop":
             logger.info("Twilio: stream stopped, the caller hung up")
             self._log_summary()
-        elif event != "media":
-            logger.info(f"Twilio: {event}")
         return await super().deserialize(data)
 
     async def _on_audio_out(self, frame: AudioRawFrame):
@@ -116,9 +109,8 @@ class TracedTwilioSerializer(TwilioFrameSerializer):
         logger.debug(f"Twilio: mark {name} came back {delay * 1000:.0f} ms after we sent it")
 
     def _log_summary(self):
-        if self._summary_logged or not self._playback_delays:
+        if not self._playback_delays:
             return
-        self._summary_logged = True
         delays_ms = [delay * 1000 for delay in self._playback_delays]
         logger.info(
             f"Twilio: played-up-to-here marks came back {median(delays_ms):.0f} ms after we sent "
