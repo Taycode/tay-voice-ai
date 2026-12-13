@@ -34,7 +34,7 @@ TRANSPORTS = {
 async def bot(runner_args: RunnerArguments):
     """One conversation. The runner calls this each time a browser connects or a call comes in."""
     settings = load_settings()
-    # Started with -t twilio, the only WebSocket that reaches us is Twilio streaming a call.
+    # A Twilio call arrives as a WebSocket; the browser page connects over WebRTC.
     if isinstance(runner_args, WebSocketRunnerArguments):
         transport = await twilio_transport(runner_args.websocket)
     else:
@@ -72,8 +72,8 @@ async def bot(runner_args: RunnerArguments):
     @transport.event_handler("on_client_connected")
     async def greet(transport, client):
         # The caller has not said anything yet. Run the LLM on its instructions alone,
-        # which tell it how to open the call. Every transport reports "connected"; a phone
-        # never sends the browser page's "client ready", so greeting on that was silent.
+        # which tell it how to open the call. Every transport reports "connected"; only the
+        # browser page also says "client ready", so a phone never got a greeting on that.
         await worker.queue_frames([LLMRunFrame()])
 
     @transport.event_handler("on_client_disconnected")

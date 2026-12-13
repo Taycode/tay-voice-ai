@@ -23,8 +23,8 @@ from pipecat.serializers.twilio import TwilioFrameSerializer
 from pipecat.transports.websocket.fastapi import FastAPIWebsocketParams, FastAPIWebsocketTransport
 
 # How often to ask Twilio "tell me when you have played up to here", in seconds of
-# audio sent. Twilio's answer, minus when we asked, is how long our audio waited before
-# the caller heard it.
+# audio sent. The time until Twilio's answer reaches us is a round trip: our audio's way
+# to Twilio, its wait in Twilio's playback buffer, and the answer's way back.
 MARK_EVERY_SECS = 1.0
 
 
@@ -93,7 +93,7 @@ class TracedTwilioSerializer(TwilioFrameSerializer):
         if not self._first_audio_logged:
             self._first_audio_logged = True
             secs = time.monotonic() - self._started_at
-            logger.info(f"Twilio: first audio sent {secs:.2f}s after the stream started")
+            logger.info(f"Twilio: first audio sent {secs:.2f}s after Twilio's stream started")
 
         self._audio_since_mark_secs += len(frame.audio) / (frame.sample_rate * 2)
         if self._audio_since_mark_secs >= MARK_EVERY_SECS:
@@ -113,7 +113,7 @@ class TracedTwilioSerializer(TwilioFrameSerializer):
             return  # cleared by an interruption, never played
         delay = time.monotonic() - sent_at
         self._playback_delays.append(delay)
-        logger.debug(f"Twilio: mark {name} played {delay * 1000:.0f} ms after we sent it")
+        logger.debug(f"Twilio: mark {name} came back {delay * 1000:.0f} ms after we sent it")
 
     def _log_summary(self):
         if self._summary_logged or not self._playback_delays:
@@ -121,6 +121,6 @@ class TracedTwilioSerializer(TwilioFrameSerializer):
         self._summary_logged = True
         delays_ms = [delay * 1000 for delay in self._playback_delays]
         logger.info(
-            f"Twilio: our audio played {median(delays_ms):.0f} ms after we sent it "
-            f"(median of {len(delays_ms)} marks, worst {max(delays_ms):.0f} ms)"
+            f"Twilio: played-up-to-here marks came back {median(delays_ms):.0f} ms after we sent "
+            f"them (median of {len(delays_ms)}, worst {max(delays_ms):.0f} ms)"
         )

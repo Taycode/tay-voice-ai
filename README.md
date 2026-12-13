@@ -61,16 +61,19 @@ uv run main.py -t twilio -x <your-ngrok-domain>
 Then dial the number. No Twilio keys are needed: when the call ends, the agent closes the
 WebSocket and Twilio hangs up.
 
+While ngrok runs, anyone who finds the address can start a conversation that spends your
+Deepgram, DeepSeek and Cartesia credit. Stop ngrok when you're done testing.
+
 The log shows Twilio's side of the call in lines that start with `Twilio:`:
 
 | Log line | What it means |
 |---|---|
 | `call ... started, stream ...` | Twilio opened the WebSocket; the call is live |
-| `first audio sent Ns after the stream started` | how long after pickup the greeting started going out (the caller hears silence until then) |
+| `first audio sent Ns after Twilio's stream started` | when the greeting started going out; the caller hears silence at least this long after pickup |
 | `sent clear, the caller cut in` | the caller interrupted, so Twilio drops the reply audio it still held |
 | `stream stopped, the caller hung up` | the caller ended the call |
 | `closing the stream, which ends the call` | the agent ended the call |
-| `our audio played N ms after we sent it` | once per call: how long our audio waited in Twilio before the caller heard it (from Twilio's "mark" replies; the phone network's own delay is not included) |
+| `played-up-to-here marks came back N ms after we sent them` | once per call: every second of reply audio we ask Twilio to tell us when it has played up to there. The time is a round trip: our audio's way to Twilio, its wait in Twilio's buffer, and the answer's way back. The phone network's delay to the caller's ear is not in it |
 
 ## Layout
 
