@@ -48,7 +48,7 @@ Each reply is timed from the moment your last word ended to the moment our serve
 config.py     settings, read from the environment once
 pipeline.py   the stages, in order
 turn_start.py when the caller's speech counts as an interruption (asks Pipecat Tone)
-flux_stt.py   Deepgram Flux, with one Pipecat bug worked around
+flux_stt.py   Deepgram Flux, with one Pipecat bug worked around; stamps when you finished
 main.py       starts a conversation when a browser connects
 ```
 

@@ -38,7 +38,6 @@ def caller_finished_at(turn: dict, secs_sent: float, last_sent_at: float) -> flo
     words = turn.get("words")
     if not words or "end" not in words[-1]:
         return None
-    # The last word ended this many seconds before the latest audio we sent.
     return last_sent_at - (secs_sent - words[-1]["end"])
 
 

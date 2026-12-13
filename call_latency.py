@@ -1,8 +1,7 @@
 """One latency summary per call, so two runs can be compared with a single glance.
 
-Each reply is timed from the moment the caller's last word ended to the agent's first
-audio. Flux stamps that moment on its final transcript (see flux_stt.py), from the same
-words the agent answers. Silero's "caller went quiet" is timed beside it on every turn.
+Each reply is timed from Flux's stamp of when the caller's last word ended (flux_stt.py)
+to the agent's first audio, with Silero's "caller went quiet" clock beside it.
 
 When the call ends, this prints the median, P95 and worst reply time, how much of it
 was spent waiting for Flux to decide the caller had finished, how often Silero's clock
@@ -32,16 +31,14 @@ SILERO_OFF_SECS = 0.3
 
 class CallLatencySummary(BaseObserver):
     def __init__(self):
-        # Each frame is seen once, at its first push, not again at every hop.
         super().__init__(observe_every_push=False)
         self._reply_secs: list[float] = []  # caller's last word -> agent's first audio
         self._waiting_secs: list[float] = []  # caller's last word -> turn judged over
-        self._silero_turns = 0  # turns where Silero heard the caller go quiet
+        self._silero_turns = 0
         self._silero_off = 0  # ... and its clock was off by more than SILERO_OFF_SECS
         self._early_replies = 0
         self._thrown_away = 0
 
-        # The caller's latest words, and whether their turn is waiting for a reply.
         self._last_word: str | None = None
         self._finished_at: float | None = None  # Flux: the caller's last word ended
         self._silero_quiet_at: float | None = None  # Silero: the caller went quiet
@@ -61,9 +58,7 @@ class CallLatencySummary(BaseObserver):
             # Silero waits stop_secs of silence before it says so; Pipecat's rule.
             self._silero_quiet_at = frame.timestamp - frame.stop_secs
         elif isinstance(frame, TranscriptionFrame):
-            # Not a turn yet: an ignored "okay" has words too, but its turn never ends.
-            words = (frame.result or {}).get("words")
-            self._last_word = words[-1]["word"] if words else None
+            self._last_word = frame.text.split()[-1] if frame.text else None
             self._finished_at = frame.metadata.get("caller_finished_at")
         elif isinstance(frame, UserStoppedSpeakingFrame):
             self._turn_released_at = time.time()

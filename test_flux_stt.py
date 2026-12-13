@@ -2,6 +2,7 @@
 
 Replays a call from 12-07: the agent is talking, the caller says "Interest.", and Flux
 sends the words and "the caller finished" back to back with no live words before them.
+Also checks that the caller's finish time is counted from the current Flux connection.
 """
 
 import asyncio
