@@ -61,10 +61,11 @@ async def bot(runner_args: RunnerArguments):
             kept = f'"{message.content}"' if message.content else "nothing"
             logger.info(f"Cut off. Agent remembers: {kept}")
 
-    @worker.rtvi.event_handler("on_client_ready")
-    async def greet(rtvi):
+    @transport.event_handler("on_client_connected")
+    async def greet(transport, client):
         # The caller has not said anything yet. Run the LLM on its instructions alone,
-        # which tell it how to open the call.
+        # which tell it how to open the call. Every transport reports "connected"; a phone
+        # never sends the browser page's "client ready", so greeting on that was silent.
         await worker.queue_frames([LLMRunFrame()])
 
     @transport.event_handler("on_client_disconnected")
