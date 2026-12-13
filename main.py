@@ -1,9 +1,11 @@
-"""Run the agent locally and talk to it in the browser.
+"""Run the agent locally, and talk to it in the browser or on the phone.
 
-    uv run main.py
+    uv run main.py                              # browser
+    uv run main.py -t twilio -x <ngrok domain>  # phone, through Twilio (twilio_call.py)
 
-Then open the address it prints. Pipecat's development runner serves a small
-web page that sends your microphone to this process and plays the reply.
+In the browser, open the address it prints. Pipecat's development runner serves a small
+web page that sends your microphone to this process and plays the reply. On the phone,
+dial the Twilio number; the README says how to point it here.
 """
 
 from loguru import logger
@@ -12,7 +14,7 @@ from pipecat.observers.loggers.transcription_log_observer import TranscriptionLo
 from pipecat.observers.user_bot_latency_observer import UserBotLatencyObserver
 from pipecat.pipeline.worker import PipelineParams, PipelineWorker
 from pipecat.processors.aggregators.llm_response_universal import AssistantTurnStoppedMessage
-from pipecat.runner.types import RunnerArguments
+from pipecat.runner.types import RunnerArguments, WebSocketRunnerArguments
 from pipecat.runner.utils import create_transport
 from pipecat.transports.base_transport import TransportParams
 from pipecat.workers.runner import WorkerRunner
@@ -20,17 +22,22 @@ from pipecat.workers.runner import WorkerRunner
 from call_latency import CallLatencySummary
 from config import load_settings
 from pipeline import build_pipeline
+from twilio_call import twilio_transport
 
-# How each kind of connection carries audio. The browser page is the only one for now.
+# How each kind of connection carries audio; the runner's -t flag picks one.
 TRANSPORTS = {
     "webrtc": lambda: TransportParams(audio_in_enabled=True, audio_out_enabled=True),
 }
 
 
 async def bot(runner_args: RunnerArguments):
-    """One conversation. The runner calls this each time a browser connects."""
+    """One conversation. The runner calls this each time a browser connects or a call comes in."""
     settings = load_settings()
-    transport = await create_transport(runner_args, TRANSPORTS)
+    # A Twilio call arrives as a WebSocket; the browser page connects over WebRTC.
+    if isinstance(runner_args, WebSocketRunnerArguments):
+        transport = await twilio_transport(runner_args.websocket)
+    else:
+        transport = await create_transport(runner_args, TRANSPORTS)
     voice = await build_pipeline(transport, settings)
 
     # Pipecat's stopwatch beside the pipeline: from Silero hearing the caller go quiet to
@@ -56,8 +63,8 @@ async def bot(runner_args: RunnerArguments):
             kept = f'"{message.content}"' if message.content else "nothing"
             logger.info(f"Cut off. Agent remembers: {kept}")
 
-    @worker.rtvi.event_handler("on_client_ready")
-    async def greet(rtvi):
+    @transport.event_handler("on_client_connected")
+    async def greet(transport, client):
         # The caller has not said anything yet. Run the LLM on its instructions alone,
         # which tell it how to open the call.
         await worker.queue_frames([LLMRunFrame()])

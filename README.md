@@ -12,7 +12,7 @@ your voice → speech-to-text → turn-taking → LLM → text-to-speech → its
 
 | Stage | What it does | Provided by |
 |---|---|---|
-| Transport | carries audio in and out | Pipecat's local browser page |
+| Transport | carries audio in and out | Pipecat's local browser page, or a phone call through Twilio ([twilio_call.py](twilio_call.py)) |
 | Speech-to-text | audio to words, while you speak | Deepgram Flux |
 | Turn detection | decides when you start and finish your turn | Deepgram Flux, same service |
 | Backchannels | while the agent talks, tells "mhm" from a real interruption | Pipecat Tone, a small model that runs locally |
@@ -42,6 +42,43 @@ Run the tests with `uv run pytest`.
 
 Each reply is timed from the moment your last word ended to the moment our server sends the agent's first audio. Flux reports when each word it heard ended, and it is the same service whose words the agent answers, so the clock can't start at an earlier pause ([call_latency.py](call_latency.py), [flux_stt.py](flux_stt.py)). Silero's "you went quiet" is printed beside it on every turn: it can miss quiet last words, and then its clock starts at the pause before them. Both clocks stop when our server sends the first audio, so the time for audio to cross the network and play on your side is not included.
 
+## On the phone
+
+Someone dials the Twilio number. Twilio answers and asks this process what to do; Pipecat's
+runner replies "stream the call to our WebSocket". From then on Twilio sends the caller's
+audio over that WebSocket (8 kHz mu-law, the phone network's format) and plays whatever
+audio comes back. The pipeline is the same one the browser uses.
+
+Twilio has to reach your laptop from the internet, which is what [ngrok](https://ngrok.com/)
+is for: it gives you a public address that forwards to port 7860. The free plan gives you one
+fixed domain, so you only set up Twilio once.
+
+1. Start the tunnel: `ngrok http 7860`, and note your domain (like `something.ngrok-free.app`).
+2. In the Twilio console: Phone Numbers > Manage > Active numbers > your number >
+   Voice Configuration. Set "A call comes in" to Webhook, `https://<your-ngrok-domain>/`, HTTP POST.
+3. Start the agent with your domain, without `https://`:
+
+```
+uv run main.py -t twilio -x <your-ngrok-domain>
+```
+
+Then dial the number. No Twilio keys are needed: when the call ends, the agent closes the
+WebSocket and Twilio hangs up.
+
+While ngrok runs, anyone who finds the address can start a conversation that spends your
+Deepgram, DeepSeek and Cartesia credit. Stop ngrok when you're done testing.
+
+The log shows Twilio's side of the call in lines that start with `Twilio:`:
+
+| Log line | What it means |
+|---|---|
+| `call ... started, stream ...` | Twilio opened the WebSocket; the call is live |
+| `first audio sent Ns after Twilio's stream started` | when the greeting started going out; the caller hears silence at least this long after pickup |
+| `sent clear, the caller cut in` | the caller interrupted, so Twilio drops the reply audio it still held |
+| `stream stopped, the caller hung up` | the caller ended the call |
+| `closing the stream, which ends the call` | the agent ended the call |
+| `played-up-to-here marks came back N ms after we sent them` | once per call: every second of reply audio we ask Twilio to tell us when it has played up to there. The time is a round trip: our audio's way to Twilio, its wait in Twilio's buffer, and the answer's way back. The phone network's delay to the caller's ear is not in it |
+
 ## Layout
 
 ```
@@ -49,7 +86,8 @@ config.py     settings, read from the environment once
 pipeline.py   the stages, in order
 turn_start.py when the caller's speech counts as an interruption (asks Pipecat Tone)
 flux_stt.py   Deepgram Flux, with one Pipecat bug worked around; stamps when you finished
-main.py       starts a conversation when a browser connects
+main.py       starts a conversation when a browser connects or a call comes in
+twilio_call.py the phone line: Twilio's WebSocket, with a log of what Twilio did
 ```
 
 ## Rules this code follows
