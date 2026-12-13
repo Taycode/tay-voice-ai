@@ -33,10 +33,10 @@ async def bot(runner_args: RunnerArguments):
     transport = await create_transport(runner_args, TRANSPORTS)
     voice = await build_pipeline(transport, settings)
 
-    # A stopwatch beside the pipeline: from the caller going quiet to the agent's
-    # first audio, split by stage. enable_metrics makes each service report its share.
+    # Pipecat's stopwatch beside the pipeline: from Silero hearing the caller go quiet to
+    # the agent's first audio, split by stage. enable_metrics makes each service report its share.
     latency = UserBotLatencyObserver()
-    summary = CallLatencySummary()  # the same numbers, summed up when the call ends
+    summary = CallLatencySummary()  # each reply timed from the caller's last word, plus totals
     worker = PipelineWorker(
         voice.pipeline,
         params=PipelineParams(enable_metrics=True),
@@ -45,14 +45,9 @@ async def bot(runner_args: RunnerArguments):
     runner = WorkerRunner(handle_sigint=runner_args.handle_sigint)
     await runner.add_workers(worker)
 
-    @latency.event_handler("on_latency_measured")
-    async def count_reply(observer, secs):
-        summary.add_reply(secs)
-
     @latency.event_handler("on_latency_breakdown")
     async def print_latency(observer, breakdown):
         logger.info("Turn latency:\n" + "\n".join(breakdown.turn_contribution_lines()))
-        summary.add_turn(breakdown)
 
     @voice.assistant_turn.event_handler("on_assistant_turn_stopped")
     async def log_what_was_heard(aggregator, message: AssistantTurnStoppedMessage):

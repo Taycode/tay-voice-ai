@@ -88,7 +88,8 @@ async def build_pipeline(transport: BaseTransport, settings: Settings) -> VoiceP
     #          but the reply is held until Flux is sure. If the caller keeps talking, or
     #          their final words differ, the held reply is thrown away and never heard.
     # Silero voice detection decides nothing here. It only marks the moment the caller
-    # went quiet, which the latency stopwatch in main.py measures from.
+    # went quiet, for Pipecat's per-stage latency breakdown (main.py) and as the second
+    # clock the call summary prints beside Flux's (call_latency.py).
     user_turn, assistant_turn = LLMContextAggregatorPair(
         context,
         user_params=LLMUserAggregatorParams(
